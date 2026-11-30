@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frugal Bench: Green Model Picker</title>
+<style>
+:root{--ink:#10281C;--muted:#4C6356;--paper:#F2F8F1;--card:#fff;--line:#CFE0CF;--g:#1F7A3D;--lime:#C6F24E;--warn:#B45309;--f:"Helvetica Neue",Arial,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 1rem/1.55 var(--f);padding:20px 16px 40px}
+.w{max-width:880px;margin:0 auto}
+h1{font-size:clamp(1.8rem,6vw,2.8rem);line-height:1.05;margin:0 0 8px;letter-spacing:-.02em}
+h1 em{color:var(--g)}
+h2{margin:0 0 10px;font-size:1.15rem}
+.lead{color:var(--muted);max-width:40em;margin:0 0 20px}
+.panel{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+.ctl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+label{display:block;font-weight:700;font-size:.9rem;margin-bottom:6px}
+select,input[type=number],input[type=file]{width:100%;padding:9px 10px;border:1.5px solid var(--ink);border-radius:8px;font:inherit;background:#fff}
+input[type=range]{width:100%;accent-color:var(--g);height:30px}
+.val{font-weight:700;color:var(--g)}
+button{font:inherit;cursor:pointer}
+.btn{padding:10px 18px;border-radius:999px;border:0;background:var(--ink);color:#fff;font-weight:700}
+.btn.alt{background:#fff;color:var(--ink);border:1.5px solid var(--ink)}
+.btn:disabled{opacity:.5;cursor:wait}
+.btn:hover:not(:disabled){background:var(--g);color:#fff}
+.up{border:2px dashed var(--g);background:#f7fdf0}
+.up .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+.up .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+.msg{font-size:.92rem;color:var(--muted)}
+.msg.err{color:#B91C1C;font-weight:700}
+.pick{background:var(--ink);color:#fff;border-radius:14px;padding:20px;margin-bottom:16px}
+.pick small{color:var(--lime);font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:.78rem}
+.pick h2{margin:6px 0 4px;font-size:1.5rem;color:#fff}
+.pick p{margin:6px 0 0;color:#d5e6d8}
+.pick .big{color:var(--lime);font-weight:800}
+svg{display:block;width:100%;height:auto}
+.leg{display:flex;flex-wrap:wrap;gap:14px;font-size:.88rem;color:var(--muted);margin-top:8px}
+.leg i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+th{font-size:.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+tr.sel td{background:#E7F7C2;font-weight:700}
+.tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:.78rem;background:var(--lime);color:var(--ink);font-weight:700}
+.tag.n{background:#e5e7e0;color:var(--muted)}
+.note{font-size:.86rem;color:var(--muted);margin-top:10px}
+.prof{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.prof span{padding:4px 11px;border-radius:6px;background:#EAF3E6;border:1px solid var(--line);font-size:.88rem;font-weight:700}
+.hf{display:grid;gap:12px}
+.hf .m{border:1.5px solid var(--line);border-radius:10px;padding:12px 14px}
+.hf .m h3{margin:0;font-size:1rem;word-break:break-all}
+.hf .m h3 a{color:var(--ink)}
+.hf .m .k{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0;font-size:.82rem;color:var(--muted)}
+.hf .m .k b{color:var(--ink)}
+.hf .m p{margin:0;font-size:.94rem}
+.hf .m.first{border-color:var(--g);background:#F4FBEA}
+.sc{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.hwrow{max-width:420px;margin-bottom:12px}
+table.est input{width:78px;padding:6px 8px;border:1.5px solid var(--ink);border-radius:8px;font:inherit}
+table.est td.x{font-weight:700}
+table.est .ty{display:block;font-size:.78rem;color:var(--muted);font-weight:400}
+.empty{color:var(--muted)}
+@media(max-width:640px){.ctl,.up .row{grid-template-columns:1fr}table:not(.est) th:nth-child(4),table:not(.est) td:nth-child(4){display:none}table.est th:nth-child(4),table.est td:nth-child(4){display:none}.panel{padding:14px}th,td{padding:8px 4px;font-size:.86rem}}
+</style>
+</head>
+<body>
+<div class="w">
+<h1>Green <em>Model Picker</em></h1>
+<p class="lead">Upload a labeled text sheet and it benchmarks three classic models on your data, in your browser, then recommends the cheapest one that is accurate enough. It also suggests Hugging Face models worth trying if the classics fall short.</p>
+
+<div class="panel up">
+  <h2>1. Your data</h2>
+  <label for="file">Upload a CSV with a text column and a label column</label>
+  <input id="file" type="file" accept=".csv,text/csv,.txt">
+  <div class="row">
+    <div><label for="tcol">Text column</label><select id="tcol" disabled></select></div>
+    <div><label for="lcol">Label column</label><select id="lcol" disabled></select></div>
+  </div>
+  <div class="acts">
+    <button class="btn" id="run" disabled>Run the comparison</button>
+    <button class="btn alt" id="ex" type="button">Use example data</button>
+    <span class="msg" id="status">Your file stays in your browser. Nothing is uploaded anywhere.</span>
+  </div>
+</div>
+
+<div class="panel ctl">
+  <div><label for="sc">Results to show</label><select id="sc"></select></div>
+  <div><label for="acc">Accuracy target: <span class="val" id="accv"></span></label><input id="acc" type="range" min="50" max="100" step="1" value="90"></div>
+  <div><label for="vol">Predictions per month</label><input id="vol" type="number" min="1000" step="1000" value="5000000"></div>
+</div>
+
+<div class="pick" id="pick" aria-live="polite"></div>
+
+<div class="panel">
+  <svg id="plot" viewBox="0 0 440 320" role="img" aria-label="Accuracy against emissions for each model"></svg>
+  <div class="leg"><span><i style="background:#1F7A3D"></i>On the frugal frontier</span><span><i style="background:#9aa89f"></i>Beaten by another model</span><span><i style="background:#C6F24E;border:2px solid #10281C"></i>Recommended</span><span><i style="background:#fff;border:2px dashed #1F7A3D"></i>Estimated cost, accuracy you entered (*)</span></div>
+</div>
+
+<div class="panel">
+  <table><thead><tr><th>Model</th><th>Accuracy</th><th>CO2 per 1M predictions</th><th>Train time</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+  <p class="note" id="meta"></p>
+</div>
+
+<div class="panel" id="estpanel">
+  <h2>2. Transformers and LLMs: estimated cost</h2>
+  <p class="note" style="margin:0 0 12px">These models are too big to run in a browser tab, so their energy is estimated from size and text length, not measured. Accuracy cannot be estimated without running them on your data. If you have a result from your own test, type it in the last column and the model joins the chart and the recommendation.</p>
+  <div class="hwrow"><label for="hw">Run them on</label><select id="hw"><option value="cpu">Laptop CPU (about 1.5e-10 J per operation)</option><option value="gpu" selected>Data-center GPU (about 4e-12 J per operation)</option></select></div>
+  <div class="sc"><table class="est"><thead><tr><th>Model</th><th>CO2 per 1M predictions</th><th>vs your pick</th><th>Per month</th><th>Accuracy, if known</th></tr></thead><tbody id="estrows"></tbody></table></div>
+  <p class="note" id="estnote"></p>
+</div>
+
+<div class="panel" id="hfpanel">
+  <h2>3. Hugging Face models worth trying</h2>
+  <div id="prof" class="prof"></div>
+  <div id="hf" class="hf"><p class="empty">Upload a sheet or use the example data to get suggestions that fit it.</p></div>
+  <p class="note">Suggestions come from a built-in shortlist of well-known Hugging Face models, picked by your data's size, labels, text length and language. This demo does not browse the Hub live, and it has not run these models on your data. Try the cheapest first and move up only if the accuracy target is still missed.</p>
+</div>
+
+<p class="note">Emissions are estimates (runtime times an assumed 15 W draw, 475 gCO2e/kWh grid), not lab measurements, and browser timings are noisy. Sample results come from running Frugal Bench in Python on synthetic review data. Results for your own sheet are computed live in your browser with JavaScript versions of the same three models.</p>
+</div>
+<script>
+(function(){
+var DATA=[{"key":"clean","label":"Clean reviews, 800 rows","rows":800,"noise":0.03,"models":[{"name":"TF-IDF + Naive Bayes","accuracy":0.94,"train_s":0.002985807999998258,"predict_s_per_1k":0.004247265000003608,"co2_g":7.573166458335611e-06,"co2_g_min":7.523406249998477e-06,"co2_g_max":1.8037978541669183e-05,"co2_g_per_1k":8.406045312507141e-06,"method":"estimate","hardware":"Linux x86_64, 2 CPUs"},{"name":"TF-IDF + Logistic Regression","accuracy":0.95,"train_s":0.004927107000000319,"predict_s_per_1k":0.006131984999999673,"co2_g":1.2099296979162605e-05,"co2_g_min":1.2040557291675228e-05,"co2_g_max":2.0131042291666365e-05,"co2_g_per_1k":1.2136220312499354e-05,"method":"estimate","hardware":"Linux x86_64, 2 CPUs"},{"name":"TF-IDF + Linear SVM","accuracy":0.935,"train_s":0.004080328999997107,"predict_s_per_1k":0.005916624999997566,"co2_g":1.0417648541659978e-05,"co2_g_min":1.0312574583337675e-05,"co2_g_max":1.2336019166666601e-05,"co2_g_per_1k":1.170998697916185e-05,"method":"estimate","hardware":"Linux x86_64, 2 CPUs"}]},{"key":"noisy","label":"Noisy labels, 800 rows","rows":800,"noise":0.15,"models":[{"name":"TF-IDF + Naive Bayes","accuracy":0.87,"train_s":0.002960217000001819,"predict_s_per_1k":0.004265414999995443,"co2_g":7.609982916663519e-06,"co2_g_min":7.5223592708295595e-06,"co2_g_max":7.710494895835454e-06,"co2_g_per_1k":8.441967187490981e-06,"method":"estimate","hardware":"Linux x86_64, 2 CPUs"},{"name":"TF-IDF + Logistic Regression","accuracy":0.87,"train_s":0.004992387999998016,"predict_s_per_1k":0.00615012000000803,"co2_g":1.2252296458338993e-05,"co2_g_min":1.2145876666677472e-05,"co2_g_max":1.3436350729172745e-05,"co2_g_per_1k":1.2172112500015894e-05,"method":"estimate","hardware":"Linux x86_64, 2 CPUs"},{"name":"TF-IDF + Linear SVM","accuracy":0.81,"train_s":0.00423187300000194,"predict_s_per_1k":0.006070015000005924,"co2_g":1.0707814166670178e-05,"co2_g_min":1.0534322395833184e-05,"co2_g_max":1.0960537916669214e-05,"co2_g_per_1k":1.201357135417839e-05,"method":"estimate","hardware":"Linux x86_64, 2 CPUs"}]},{"key":"large","label":"Larger set, 8,000 rows","rows":8000,"noise":0.08,"models":[{"name":"TF-IDF + Naive Bayes","accuracy":0.8795,"train_s":0.015583061000000953,"predict_s_per_1k":0.00220789950000011,"co2_g":3.9636208750000546e-05,"co2_g_min":3.8155687187502915e-05,"co2_g_max":4.171253864583872e-05,"co2_g_per_1k":4.3698010937502185e-06,"method":"estimate","hardware":"Linux x86_64, 2 CPUs"},{"name":"TF-IDF + Logistic Regression","accuracy":0.8885,"train_s":0.03164881300000033,"predict_s_per_1k":0.003830549499999947,"co2_g":7.769039635416753e-05,"co2_g_min":7.685620927084062e-05,"co2_g_max":8.103006395833907e-05,"co2_g_per_1k":7.5812958854165614e-06,"method":"estimate","hardware":"Linux x86_64, 2 CPUs"},{"name":"TF-IDF + Linear SVM","accuracy":0.887,"train_s":0.037357930999998956,"predict_s_per_1k":0.004138561000001317,"co2_g":8.891855124999719e-05,"co2_g_min":8.794469437500693e-05,"co2_g_max":0.00017706787364582977,"co2_g_per_1k":8.190901979169273e-06,"method":"estimate","hardware":"Linux x86_64, 2 CPUs"}]}];
+var $=function(i){return document.getElementById(i)};
+var USER=null,profile=null;
+
+/* ---------- picker logic (mirrors frontier.py) ---------- */
+function frontier(p){return p.filter(function(x){return !p.some(function(q){return q!==x&&q.acc>=x.acc&&q.co2<=x.co2&&(q.acc>x.acc||q.co2<x.co2)})}).map(function(x){return x.name})}
+function pick(p,min){var g=p.filter(function(x){return x.acc>=min});if(!g.length)return null;g.sort(function(a,b){return a.co2-b.co2||b.acc-a.acc||(a.name<b.name?-1:1)});return g[0]}
+function fmt(g){if(g>=1)return g.toFixed(2)+" g";if(g>=0.001)return (g*1000).toFixed(2)+" mg";return (g*1e6).toFixed(1)+" µg"}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+
+/* ---------- estimated cost of heavier models ---------- */
+var JPF={cpu:1.5e-10,gpu:4.3e-12};
+var EST=[
+ {id:'minilm',name:'MiniLM-L6 embeddings + classifier',type:'encoder, no fine-tuning',p:11e6,note:'about 11M non-embedding parameters'},
+ {id:'dist',name:'DistilBERT fine-tuned',type:'encoder',p:43e6,note:'about 43M non-embedding parameters'},
+ {id:'rob',name:'RoBERTa-base fine-tuned',type:'encoder',p:85e6,note:'about 85M non-embedding parameters'},
+ {id:'deb',name:'DeBERTa-v3-small fine-tuned',type:'encoder',p:44e6,note:'about 44M non-embedding parameters'},
+ {id:'mnli',name:'BART-large-MNLI zero-shot',type:'zero-shot, one pass per label',p:353e6,labels:true,note:'about 353M non-embedding parameters'},
+ {id:'l7',name:'7B open LLM, zero-shot',type:'LLM with a short prompt',p:7e9,llm:true,note:'7 billion parameters'},
+ {id:'l70',name:'70B open LLM, zero-shot',type:'LLM with a short prompt',p:70e9,llm:true,note:'70 billion parameters'}
+];
+var EA={};
+function estPerPred(m,sc,K){
+  var words=sc.user&&profile?profile.avgWords:(sc.avgWords||30);
+  var tok=Math.min(512,Math.ceil(words*1.3)+2);
+  var ops=m.llm?2*m.p*(tok+150+5):2*m.p*tok*(m.labels?Math.max(2,K):1);
+  var j=ops*JPF[$('hw').value];
+  return j/3.6e6*GRID; // grams CO2e per prediction
+}
+function scK(sc){return sc.user&&profile?profile.classes:2}
+function estPoints(sc){
+  var out=[];
+  EST.forEach(function(m){
+    var a=parseFloat(EA[m.id]);
+    if(a>0&&a<=100)out.push({name:m.name+' (est.)',acc:a/100,co2:estPerPred(m,sc,scK(sc))*1000,train:null,est:true});
+  });
+  return out;
+}
+function renderEst(){
+  var sc=DATA[+$('sc').value],min=+$('acc').value/100,vol=Math.max(1,+$('vol').value||1);
+  var meas=sc.models.map(function(m){return{name:m.name,acc:m.accuracy,co2:m.co2_g_per_1k}});
+  var ref=pick(meas,min)||meas.slice().sort(function(a,b){return b.acc-a.acc})[0];
+  $('estrows').innerHTML=EST.map(function(m){
+    var g=estPerPred(m,sc,scK(sc)),per1k=g*1000,ratio=ref.co2>0?per1k/ref.co2:0;
+    var rtxt=ratio>=1000?'about '+Math.round(ratio).toLocaleString()+'x':ratio>=10?'about '+Math.round(ratio)+'x':ratio.toFixed(1)+'x';
+    return '<tr><td>'+esc(m.name)+'<span class="ty">'+esc(m.type)+', '+esc(m.note)+'</span></td><td>'+fmt(g*1e6)+'</td><td class="x">'+rtxt+'</td><td>'+fmt(g*vol)+'</td><td><input type="number" min="1" max="100" step="0.1" placeholder="%" data-id="'+m.id+'" value="'+(EA[m.id]||'')+'" aria-label="Accuracy for '+esc(m.name)+'"></td></tr>';
+  }).join('');
+  [].slice.call($('estrows').querySelectorAll('input')).forEach(function(i){i.addEventListener('input',function(){EA[i.getAttribute('data-id')]=i.value;renderMain()})});
+  var words=sc.user&&profile?profile.avgWords:(sc.avgWords||30);
+  $('estnote').textContent='Assumes about '+Math.min(512,Math.ceil(words*1.3)+2)+' tokens per text ('+Math.round(words)+' words), forward passes only, and 475 gCO2e/kWh. LLMs add about 155 tokens for the prompt and answer. Fine-tuning is a one-time extra cost not shown. Hosted LLM APIs (GPT, Claude and similar) are not listed because their providers do not publish model sizes, so their energy cannot be estimated this way. "vs your pick" compares with '+ref.name+'.';
+}
+function render(){renderMain();renderEst()}
+function renderMain(){
+  var sc=DATA[+$('sc').value],min=+$('acc').value/100,vol=Math.max(1,+$('vol').value||1);
+  $('accv').textContent=$('acc').value+'%';
+  var pts=sc.models.map(function(m){return{name:m.name,acc:m.accuracy,co2:m.co2_g_per_1k,train:m.train_s}}).concat(estPoints(sc));
+  var fr=frontier(pts),best=pick(pts,min),top=pts.slice().sort(function(a,b){return b.acc-a.acc||a.co2-b.co2})[0];
+  var pk=$('pick');
+  if(best){
+    var cut=top.co2>0?Math.round((1-best.co2/top.co2)*100):0,mo=best.co2*vol/1000;
+    pk.innerHTML='<small>Recommended</small><h2>'+esc(best.name)+'</h2><p>Reaches '+(best.acc*100).toFixed(1)+'% accuracy. At '+vol.toLocaleString()+' predictions a month it uses about <span class="big">'+fmt(mo)+' CO2e</span>'+(best.name!==top.name?', <span class="big">'+cut+'% less</span> than the most accurate model ('+esc(top.name)+').':'. It is also the most accurate model here.')+'</p>';
+  }else{
+    pk.innerHTML='<small>No match</small><h2>Nothing reaches '+$('acc').value+'%</h2><p>The best classic model here reaches '+(top.acc*100).toFixed(1)+'%. Lower the target, or try one of the Hugging Face models below.</p>';
+  }
+  var W=440,H=320,L=52,R=20,T=16,B=48;
+  var xs=pts.map(function(p){return p.co2}),ys=pts.map(function(p){return p.acc});
+  var x0=Math.min.apply(0,xs)*.8,x1=Math.max.apply(0,xs)*1.2,y0=Math.min(Math.min.apply(0,ys),min)-.03,y1=Math.min(1,Math.max.apply(0,ys)+.03);
+  if(x1<=x0){x1=x0+1}
+  var LOG=x1/x0>50,lx0=Math.log(x0),lx1=Math.log(x1);
+  if(y1<=y0){y1=y0+.1}
+  var X=function(v){return L+(LOG?(Math.log(v)-lx0)/(lx1-lx0):(v-x0)/(x1-x0))*(W-L-R)},Y=function(v){return T+(1-(v-y0)/(y1-y0))*(H-T-B)};
+  var s='<rect x="'+L+'" y="'+T+'" width="'+(W-L-R)+'" height="'+(H-T-B)+'" fill="#fff" stroke="#CFE0CF"/>';
+  var ty=Math.max(T,Math.min(H-B,Y(min)));
+  s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+ty+'" y2="'+ty+'" stroke="#B45309" stroke-dasharray="5 4"/><text x="'+(W-R-4)+'" y="'+(ty-5)+'" text-anchor="end" font-size="13" fill="#B45309">target '+$('acc').value+'%</text>';
+  var fp=pts.filter(function(p){return fr.indexOf(p.name)>-1}).sort(function(a,b){return a.co2-b.co2});
+  if(fp.length>1)s+='<polyline fill="none" stroke="#1F7A3D" stroke-width="2" points="'+fp.map(function(p){return X(p.co2)+','+Y(p.acc)}).join(' ')+'"/>';
+  pts.forEach(function(p){
+    var on=fr.indexOf(p.name)>-1,sel=best&&p.name===best.name,cx=X(p.co2),cy=Y(p.acc),anc=cx>W-190?'end':'start';
+    s+='<circle cx="'+cx+'" cy="'+cy+'" r="'+(sel?10:7)+'" fill="'+(sel?'#C6F24E':p.est?'#fff':on?'#1F7A3D':'#9aa89f')+'" stroke="'+(sel?'#10281C':p.est?(on?'#1F7A3D':'#9aa89f'):'#fff')+'" stroke-width="'+(sel?3:2)+'"'+(p.est&&!sel?' stroke-dasharray="3 2"':'')+'><title>'+esc(p.name)+'</title></circle>';
+    s+='<text x="'+(anc==='end'?cx-12:cx+12)+'" y="'+(cy+4)+'" text-anchor="'+anc+'" font-size="13" fill="#10281C">'+esc(p.name.replace('TF-IDF + ','').replace(' (est.)','*'))+'</text>';
+  });
+  s+='<text x="'+(L+(W-L-R)/2)+'" y="'+(H-10)+'" text-anchor="middle" font-size="13" fill="#4C6356">CO2 per prediction'+(LOG?', log scale':'')+' (lower is greener)</text>';
+  s+='<text transform="translate(14 '+(T+(H-T-B)/2)+') rotate(-90)" text-anchor="middle" font-size="13" fill="#4C6356">Accuracy</text>';
+  $('plot').innerHTML=s;
+  $('rows').innerHTML=pts.map(function(p){
+    var on=fr.indexOf(p.name)>-1,sel=best&&p.name===best.name;
+    return '<tr'+(sel?' class="sel"':'')+'><td>'+esc(p.name)+'</td><td>'+(p.acc*100).toFixed(1)+'%</td><td>'+fmt(p.co2*1000)+'</td><td>'+(p.train==null?'not run':(p.train*1000).toFixed(1)+' ms')+'</td><td>'+(on?'<span class="tag">frontier</span>':'<span class="tag n">beaten</span>')+(p.est?' <span class="tag n">estimated</span>':'')+'</td></tr>';
+  }).join('');
+  $('meta').textContent=(sc.user?'Estimated in your browser':'Estimated emissions')+', '+sc.rows.toLocaleString()+' rows, '+sc.models[0].hardware+'.';
+}
+
+/* ---------- CSV ---------- */
+function parseCSV(t){
+  var rows=[],row=[],f='',q=false,i=0,c;
+  if(t.charCodeAt(0)===0xFEFF)t=t.slice(1);
+  for(;i<t.length;i++){c=t[i];
+    if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true;
+    else if(c===','){row.push(f);f=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);f='';if(row.length>1||row[0]!=='')rows.push(row);row=[]}
+    else f+=c}
+  if(f!==''||row.length){row.push(f);rows.push(row)}
+  return rows;
+}
+var table=null;
+function setTable(rows,name){
+  table={rows:rows,name:name};
+  var head=rows[0].map(function(h,i){return h.trim()||('column '+(i+1))});
+  ['tcol','lcol'].forEach(function(id){$(id).disabled=false;$(id).innerHTML=head.map(function(h,i){return '<option value="'+i+'">'+esc(h)+'</option>'}).join('')});
+  // guess: text = column with longest average length, label = column with fewest distinct values
+  var best=0,bl=-1,lab=0,ld=1e9,body=rows.slice(1,201);
+  head.forEach(function(h,i){
+    var avg=body.reduce(function(a,r){return a+((r[i]||'').length)},0)/Math.max(1,body.length);
+    var dis=new Set(body.map(function(r){return r[i]})).size;
+    if(avg>bl){bl=avg;best=i}
+    if(dis<ld&&dis>=2){ld=dis;lab=i}
+  });
+  if(lab===best)lab=(best+1)%head.length;
+  $('tcol').value=best;$('lcol').value=lab;
+  $('run').disabled=false;
+  $('status').className='msg';$('status').textContent=name+': '+(rows.length-1).toLocaleString()+' rows. Check the two columns, then run.';
+}
+$('file').addEventListener('change',function(){
+  var f=this.files[0];if(!f)return;
+  var r=new FileReader();
+  r.onload=function(){var rows=parseCSV(String(r.result));
+    if(rows.length<21||rows[0].length<2){err('Need a header row, at least two columns and at least 20 data rows.');return}
+    setTable(rows,f.name)};
+  r.onerror=function(){err('Could not read that file.')};
+  r.readAsText(f);
+});
+function err(m){$('status').className='msg err';$('status').textContent=m}
+
+/* ---------- example data (synthetic) ---------- */
+function exampleRows(){
+  var P=["great","excellent","love","fantastic","reliable","smooth","helpful"],N=["terrible","awful","hate","broken","slow","useless","buggy"],T=["the app","my order","support","delivery","the update","checkout","the price"];
+  var seed=7;function rnd(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
+  function ch(a){return a[Math.floor(rnd()*a.length)]}
+  var rows=[["review","sentiment"]];
+  for(var i=0;i<900;i++){
+    var pos=rnd()<.5,same=pos?P:N,other=pos?N:P,w=[ch(T),ch(same),ch(T)];
+    if(rnd()<.18)w.push(ch(other));
+    for(var j=w.length-1;j>0;j--){var k=Math.floor(rnd()*(j+1)),x=w[j];w[j]=w[k];w[k]=x}
+    var lab=pos?"positive":"negative";if(rnd()<.06)lab=pos?"negative":"positive";
+    rows.push([w.join(" "),lab]);
+  }
+  return rows;
+}
+$('ex').addEventListener('click',function(){setTable(exampleRows(),'Example reviews (synthetic)');run()});
+
+/* ---------- in-browser benchmark ---------- */
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function tokens(s){var m=s.toLowerCase().match(/[\p{L}\p{N}']+/gu)||[],o=m.slice();for(var i=0;i<m.length-1;i++)o.push(m[i]+' '+m[i+1]);return o}
+function nowMs(){return performance.now()}
+var W15=15,GRID=475;
+function co2(sec){return W15*sec/3.6e6*GRID}
+function buildFeatures(trTok,teTok){
+  var df=new Map();
+  trTok.forEach(function(ts){new Set(ts).forEach(function(t){df.set(t,(df.get(t)||0)+1)})});
+  var vocab=[...df.entries()].filter(function(e){return e[1]>=2}).sort(function(a,b){return b[1]-a[1]}).slice(0,8000);
+  var idx=new Map(),idf=[];
+  vocab.forEach(function(e,i){idx.set(e[0],i);idf[i]=Math.log((1+trTok.length)/(1+e[1]))+1});
+  function vec(ts){var c=new Map();ts.forEach(function(t){var i=idx.get(t);if(i!==undefined)c.set(i,(c.get(i)||0)+1)});
+    var ix=[],cn=[],tf=[],n=0;c.forEach(function(v,i){ix.push(i);cn.push(v);var w=(1+Math.log(v))*idf[i];tf.push(w);n+=w*w});
+    n=Math.sqrt(n)||1;for(var j=0;j<tf.length;j++)tf[j]/=n;return{ix:ix,cn:cn,tf:tf}}
+  return{V:vocab.length,tr:trTok.map(vec),te:teTok.map(vec)};
+}
+function trainNB(X,y,K,V){
+  var cc=[],tot=[],pri=[];for(var k=0;k<K;k++){cc.push(new Float64Array(V));tot.push(0);pri.push(0)}
+  X.forEach(function(x,r){var k=y[r];pri[k]++;for(var j=0;j<x.ix.length;j++){cc[k][x.ix[j]]+=x.cn[j];tot[k]+=x.cn[j]}});
+  var lp=cc.map(function(a,k){var o=new Float64Array(V),d=Math.log(tot[k]+V);for(var i=0;i<V;i++)o[i]=Math.log(a[i]+1)-d;return o});
+  var lpr=pri.map(function(c){return Math.log((c+1)/(X.length+K))});
+  return function(x){var b=-1,bs=-1e18;for(var k=0;k<K;k++){var s=lpr[k];for(var j=0;j<x.ix.length;j++)s+=x.cn[j]*lp[k][x.ix[j]];if(s>bs){bs=s;b=k}}return b};
+}
+function trainLinear(X,y,K,V,loss,rnd){
+  var M=K===2?1:K,Wt=[],bs=[];
+  for(var m=0;m<M;m++){Wt.push(new Float64Array(V));bs.push(0)}
+  var order=X.map(function(_,i){return i}),E=loss==='hinge'?10:12,lam=loss==='hinge'?1e-4:1e-5,t=1;
+  for(var e=0;e<E;e++){
+    for(var i=order.length-1;i>0;i--){var j=Math.floor(rnd()*(i+1)),tmp=order[i];order[i]=order[j];order[j]=tmp}
+    for(var oi=0;oi<order.length;oi++){var r=order[oi],x=X[r],eta=loss==='hinge'?1/(lam*t):0.5/(1+e*0.5);t++;
+      for(var m2=0;m2<M;m2++){
+        var yy=K===2?(y[r]===1?1:-1):(y[r]===m2?1:-1),w=Wt[m2],s=bs[m2];
+        for(var q=0;q<x.ix.length;q++)s+=w[x.ix[q]]*x.tf[q];
+        if(loss==='hinge'){
+          var sc=1-eta*lam;if(loss==='hinge'&&sc<0)sc=0;
+          if(yy*s<1){for(var q2=0;q2<x.ix.length;q2++){var a=x.ix[q2];w[a]=w[a]*sc+eta*yy*x.tf[q2]}bs[m2]+=eta*yy*0.01}
+          else{ // lazy decay only on touched features keeps this sparse and fast
+            for(var q3=0;q3<x.ix.length;q3++){var a2=x.ix[q3];w[a2]*=sc}}
+        }else{
+          var p=1/(1+Math.exp(-Math.max(-30,Math.min(30,s)))),g=(yy>0?1:0)-p;
+          for(var q4=0;q4<x.ix.length;q4++){var a3=x.ix[q4];w[a3]+=eta*(g*x.tf[q4]-lam*w[a3])}bs[m2]+=eta*g*0.1;
+        }
+      }
+    }
+  }
+  return function(x){
+    var sc=[];for(var m=0;m<M;m++){var s=bs[m];for(var q=0;q<x.ix.length;q++)s+=Wt[m][x.ix[q]]*x.tf[q];sc.push(s)}
+    if(K===2)return sc[0]>0?1:0;
+    var b=0;for(var k=1;k<K;k++)if(sc[k]>sc[b])b=k;return b;
+  };
+}
+function median(a){a=a.slice().sort(function(x,y){return x-y});return a[Math.floor(a.length/2)]}
+function tick(){return new Promise(function(r){setTimeout(r,0)})}
+
+async function run(){
+  if(!table)return;
+  var ti=+$('tcol').value,li=+$('lcol').value;
+  if(ti===li){err('Pick two different columns.');return}
+  $('run').disabled=true;$('ex').disabled=true;
+  try{
+    var raw=table.rows.slice(1).filter(function(r){return (r[ti]||'').trim()&&(r[li]||'').trim()});
+    if(raw.length<20)throw new Error('Fewer than 20 usable rows.');
+    var rnd=mulberry(1);
+    for(var i=raw.length-1;i>0;i--){var j=Math.floor(rnd()*(i+1)),t=raw[i];raw[i]=raw[j];raw[j]=t}
+    if(raw.length>6000)raw=raw.slice(0,6000);
+    var names=[...new Set(raw.map(function(r){return r[li].trim()}))];
+    if(names.length<2)throw new Error('Need at least two different labels.');
+    if(names.length>20)throw new Error('That label column has '+names.length+' distinct values. Pick a column with 20 or fewer classes.');
+    var counts={};raw.forEach(function(r){var k=r[li].trim();counts[k]=(counts[k]||0)+1});
+    var lab=raw.map(function(r){return names.indexOf(r[li].trim())}),txt=raw.map(function(r){return r[ti]});
+    var cut=Math.floor(raw.length*.75),K=names.length;
+    $('status').className='msg';$('status').textContent='Preparing features...';await tick();
+    var feats=buildFeatures(txt.slice(0,cut).map(tokens),txt.slice(cut).map(tokens));
+    var ytr=lab.slice(0,cut),yte=lab.slice(cut);
+    var defs=[
+      ['TF-IDF + Naive Bayes',function(){return trainNB(feats.tr,ytr,K,feats.V)}],
+      ['TF-IDF + Logistic Regression',function(){return trainLinear(feats.tr,ytr,K,feats.V,'log',mulberry(2))}],
+      ['TF-IDF + Linear SVM',function(){return trainLinear(feats.tr,ytr,K,feats.V,'hinge',mulberry(3))}]
+    ];
+    var models=[];
+    for(var d=0;d<defs.length;d++){
+      $('status').textContent='Running '+defs[d][0]+' ('+(d+1)+' of 3)...';await tick();
+      var trs=[],prs=[],acc=0;
+      for(var rep=0;rep<3;rep++){
+        var a=nowMs(),f=defs[d][1](),b=nowMs(),hit=0;
+        for(var q=0;q<feats.te.length;q++)if(f(feats.te[q])===yte[q])hit++;
+        acc=hit/feats.te.length;
+        // timers are coarse, so repeat the predict pass until it lasts at least 30 ms and take the average
+        var reps=0,c0=nowMs(),c;
+        do{for(var q2=0;q2<feats.te.length;q2++)f(feats.te[q2]);reps++;c=nowMs()}while(c-c0<30&&reps<2000);
+        trs.push(Math.max((b-a)/1000,1e-6));prs.push(Math.max((c-c0)/1000/reps,1e-6));
+        await tick();
+      }
+      var tr=median(trs),pr=median(prs);
+      models.push({name:defs[d][0],accuracy:acc,train_s:tr,co2_g:co2(tr+pr),co2_g_per_1k:co2(pr)/feats.te.length*1000,method:'estimate',hardware:'your browser'});
+    }
+    USER={key:'user',user:true,label:'Your data: '+table.name,rows:raw.length,models:models};
+    DATA=DATA.filter(function(s){return !s.user});DATA.push(USER);
+    fillSel();$('sc').value=DATA.length-1;
+    var accs=models.map(function(m){return m.accuracy}),mx=Math.max.apply(0,accs);
+    $('acc').value=Math.max(50,Math.min(100,Math.floor(mx*100)-1));
+    profile=makeProfile(txt,names,counts,raw.length);
+    render();renderHF();
+    $('status').textContent='Done. '+raw.length.toLocaleString()+' rows, '+K+' classes, 75/25 split.';
+    $('pick').scrollIntoView({behavior:'smooth',block:'start'});
+  }catch(e){err(e.message||String(e))}
+  $('run').disabled=false;$('ex').disabled=false;
+}
+$('run').addEventListener('click',run);
+
+/* ---------- Hugging Face suggestions ---------- */
+function makeProfile(txt,names,counts,n){
+  var words=0,nonlat=0,chars=0;
+  txt.slice(0,500).forEach(function(s){words+=(s.match(/\S+/g)||[]).length;for(var i=0;i<s.length;i++){chars++;if(s.charCodeAt(i)>0x2FF&&/\p{L}/u.test(s[i]))nonlat++}});
+  var m=Math.min(500,txt.length),vals=names.map(function(k){return counts[k]});
+  var sentiLike=names.every(function(k){return /^(pos|neg|neu|positive|negative|neutral|mixed|0|1|2|good|bad)/i.test(k)});
+  return{rows:n,classes:names.length,avgWords:words/m,nonlatin:chars?nonlat/chars:0,minShare:Math.min.apply(0,vals)/n,perClass:n/names.length,senti:sentiLike};
+}
+var CAT={
+ minilm:{id:'sentence-transformers/all-MiniLM-L6-v2',p:23,note:'Sentence embeddings with a simple classifier on top. No fine-tuning needed.'},
+ dist:{id:'distilbert-base-uncased',p:66,note:'Small Transformer you fine-tune on your labels.'},
+ sst2:{id:'distilbert-base-uncased-finetuned-sst-2-english',p:66,note:'Already trained for positive or negative sentiment in English.'},
+ twit:{id:'cardiffnlp/twitter-roberta-base-sentiment-latest',p:125,note:'Sentiment model trained on social-media text.'},
+ deb:{id:'microsoft/deberta-v3-small',p:141,note:'Strong small model for fine-tuning when you have enough labeled rows.'},
+ mmini:{id:'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2',p:118,note:'Multilingual sentence embeddings, then a simple classifier.'},
+ xlmr:{id:'xlm-roberta-base',p:278,note:'Multilingual Transformer to fine-tune.'},
+ mnli:{id:'facebook/bart-large-mnli',p:407,note:'Zero-shot classification: needs no labeled rows, but it is the heaviest option here.'}
+};
+function suggest(p){
+  var out=[];
+  function add(k,why){if(!out.some(function(o){return o.k===k}))out.push({k:k,why:why})}
+  var ml=p.nonlatin>0.15;
+  if(p.rows<200)add('mnli','You have only '+p.rows+' labeled rows, so zero-shot may beat anything trained on them.');
+  if(ml){add('mmini','Over '+Math.round(p.nonlatin*100)+'% of your characters are not Latin, so use a multilingual model.')}
+  else add('minilm','The cheapest next step after the classics. Sentence embeddings with a simple classifier on top, with no fine-tuning.');
+  if(p.senti&&p.classes<=3&&!ml){add(p.avgWords<40?'twit':'sst2',p.avgWords<40?'Your labels look like sentiment and your texts are short, like social posts.':'Your labels look like sentiment, so a model already trained for it may need no fine-tuning.')}
+  if(p.rows>=1000){add(ml?'xlmr':'dist','You have enough rows ('+p.rows.toLocaleString()+') to fine-tune a small Transformer.');if(!ml&&p.rows>=3000)add('deb','With '+p.rows.toLocaleString()+' rows a slightly larger model can pay off.')}
+  else if(p.rows>=200)add(ml?'xlmr':'dist','Fine-tuning is possible with '+p.rows+' rows, but check it against the classics first.');
+  if(p.rows>=200&&p.perClass<30&&p.classes>=4)add('mnli','About '+Math.round(p.perClass)+' rows per class is thin, so zero-shot is worth a test.');
+  return out.slice(0,4);
+}
+function renderHF(){
+  if(!profile)return;var p=profile;
+  $('prof').innerHTML=['<span>'+p.rows.toLocaleString()+' rows</span>','<span>'+p.classes+' classes</span>','<span>~'+Math.round(p.avgWords)+' words per text</span>','<span>smallest class '+Math.round(p.minShare*100)+'%</span>',p.nonlatin>0.15?'<span>mostly non-Latin text</span>':'<span>Latin-script text</span>'].join('');
+  var list=suggest(p),base=CAT.minilm.p;
+  $('hf').innerHTML=list.map(function(o,i){var m=CAT[o.k];
+    return '<div class="m'+(i===0?' first':'')+'"><h3><a href="https://huggingface.co/'+m.id+'" target="_blank" rel="noopener">'+esc(m.id)+'</a></h3><div class="k"><span>About <b>'+m.p+'M</b> parameters</span><span><b>'+(m.p/base).toFixed(1)+'x</b> the size of MiniLM</span></div><p>'+esc(o.why)+'</p></div>'
+  }).join('')+'<p class="note"><a href="https://huggingface.co/models?pipeline_tag=text-classification&sort=downloads" target="_blank" rel="noopener">Browse text-classification models on the Hub</a></p>';
+}
+
+function fillSel(){$('sc').innerHTML=DATA.map(function(s,i){return '<option value="'+i+'">'+esc(s.label)+'</option>'}).join('')}
+DATA.forEach(function(s){s.avgWords=4});
+fillSel();
+['sc','acc','vol','hw'].forEach(function(i){$(i).addEventListener('input',render)});
+render();
+})();
+</script>
+</body>
+</html>
